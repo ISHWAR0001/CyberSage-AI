@@ -3,76 +3,6 @@ node_modules/
 
 # Environment Variables
 .env
-.env.local
-.env.development.local
-.env.test.local
-.env.production.local
-
-# Logs
-logs/
-*.log
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-
-# Runtime Data
-pids
-*.pid
-*.seed
-*.pid.lock
-
-# Coverage
-coverage/
-
-# Build Folders
-dist/
-build/
-
-# Cache
-.cache/
-.parcel-cache/
-
-# Next.js
-.next/
-
-# Vite
-.vite/
-
-# React
-frontend/dist/
-
-# IDE
-.vscode/
-.idea/
-
-# OS Files
-.DS_Store
-Thumbs.db
-
-# Temporary Files
-tmp/
-temp/
-
-# Uploads
-uploads/
-public/uploads/
-
-# MongoDB
-mongodb-data/
-
-# SSL Certificates
-*.pem
-*.key
-*.crt
-
-# Testing
-.nyc_output/
-
-# Misc
-*.tgz
-
-# Docker
-docker-compose.override.yml
 
 # Secrets
 secrets/
@@ -81,23 +11,3 @@ credentials.json
 # Generated Reports
 reports/
 *.pdf
-
-# Python (if AI service uses Python)
-__pycache__/
-*.pyc
-*.pyo
-*.pyd
-venv/
-.env.python
-
-# AI Models
-models/
-checkpoints/
-
-# Cursor / Windsurf / AI Editors
-.cursor/
-.windsurf/
-
-# Mac
-.AppleDouble
-.LSOverride
