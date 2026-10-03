@@ -15,7 +15,55 @@ const {
 
 exports.register = async (req, res) => {
   try {
-    const { name, email, password } = req.body;
+    const { name, email, password, confirmPassword } = req.body;
+
+    if (!name || !email || !password) {
+      return res.status(400).json({
+        success: false,
+        message: "All fields are required",
+      });
+    }
+
+    if (!name || name.trim().length < 3) {
+      return res.status(400).json({
+        success: false,
+        message: "Name must be at least 3 characters",
+      });
+    }
+
+    if (password.length < 8) {
+      return res.status(400).json({
+        success: false,
+        message: "Password must be at least 8 characters long",
+      });
+    }
+
+    if (password !== confirmPassword) {
+      return res.status(400).json({
+        success: false,
+        message: "Passwords do not match",
+      });
+    }
+
+    const passwordRegex =
+      /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&]).{8,}$/;
+
+    if (!passwordRegex.test(password)) {
+      return res.status(400).json({
+        success: false,
+        message:
+          "Password must contain uppercase, lowercase, number and special character",
+      });
+    }
+
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+    if (!emailRegex.test(email)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid email format",
+      });
+    }
 
     const existingUser = await User.findOne({ email });
 
@@ -44,15 +92,11 @@ exports.register = async (req, res) => {
 
     const verificationUrl = `http://localhost:5000/api/v1/auth/verify-email/${verificationToken}`;
 
-    console.log("REGISTER EMAIL =", user.email);
-
     await sendEmail({
       email: user.email,
       subject: "Verify Your CyberSage AI Account",
       html: `<h2>Welcome to CyberSage AI</h2><a href="${verificationUrl}">Verify Email</a>`,
     });
-
-    console.log("EMAIL SENT");
 
     const userResponse = user.toObject();
     delete userResponse.password;
@@ -74,16 +118,9 @@ exports.register = async (req, res) => {
 
 exports.login = async (req, res) => {
   try {
-    console.log(req.headers);
-    console.log(req.body);
-
     const { email, password } = req.body;
 
-    console.log("EMAIL RECEIVED =", email);
-
     const user = await User.findOne({ email }).select("+password");
-
-    console.log("USER FOUND =", user);
 
     if (!user) {
       return res.status(404).json({
@@ -303,7 +340,6 @@ exports.verifyEmail = async (req, res) => {
   }
 };
 
-
 // Forgot Password
 
 exports.forgotPassword = async (req, res) => {
@@ -377,9 +413,65 @@ exports.resetPassword = async (req, res) => {
 
     await user.save();
 
+    await RefreshToken.deleteMany({
+      user: user._id,
+    });
+
     return res.status(200).json({
       success: true,
       message: "Password reset successful",
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: error.message,
+    });
+  }
+};
+
+// Change Password
+
+exports.changePassword = async (req, res) => {
+  try {
+    const { currentPassword, newPassword } = req.body;
+
+    const user = await User.findById(req.user.id).select("+password");
+
+    const isMatch = await bcrypt.compare(currentPassword, user.password);
+
+    if (!isMatch) {
+      return res.status(400).json({
+        success: false,
+        message: "Current password is incorrect",
+      });
+    }
+
+    if (newPassword.length < 8) {
+      return res.status(400).json({
+        success: false,
+        message: "Password must be at least 8 characters long",
+      });
+    }
+
+    if (currentPassword === newPassword) {
+      return res.status(400).json({
+        success: false,
+        message: "New password must be different from current password",
+      });
+    }
+
+    user.password = await bcrypt.hash(newPassword, 10);
+
+    await user.save();
+
+    // Logout from all devices after password change
+    await RefreshToken.deleteMany({
+      user: user._id,
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: "Password changed successfully. Please login again.",
     });
   } catch (error) {
     return res.status(500).json({

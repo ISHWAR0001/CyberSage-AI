@@ -10,6 +10,7 @@ const {
   verifyEmail,
   forgotPassword,
   resetPassword,
+  changePassword,
 } = require("../controllers/authController");
 
 const { protect } = require("../middleware/authMiddleware");
@@ -21,5 +22,6 @@ router.post("/logout", logout);
 router.get("/verify-email/:token", verifyEmail);
 router.post("/forgot-password", forgotPassword);
 router.post("/reset-password/:token", resetPassword);
+router.put("/change-password", protect, changePassword);
 router.get("/profile", protect, profile);
 module.exports = router;
