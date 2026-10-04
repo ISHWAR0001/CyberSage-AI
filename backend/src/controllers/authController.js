@@ -45,7 +45,7 @@ exports.register = async (req, res, next) => {
 
     await user.save();
 
-    const verificationUrl = `http://localhost:5000/api/v1/auth/verify-email/${verificationToken}`;
+    const verificationUrl = `${process.env.CLIENT_URL}/verify-email/${verificationToken}`;
 
     await sendEmail({
       email: user.email,
@@ -263,29 +263,6 @@ exports.refreshToken = async (req, res, next) => {
   }
 };
 
-//logout
-
-exports.logout = async (req, res, next) => {
-  try {
-    const refreshToken = req.cookies.refreshToken;
-
-    if (refreshToken) {
-      await RefreshToken.findOneAndDelete({
-        token: refreshToken,
-      });
-    }
-
-    res.clearCookie("refreshToken");
-
-    return res.status(200).json({
-      success: true,
-      message: "Logged out successfully",
-    });
-  } catch (error) {
-    next(error);
-  }
-};
-
 // Verify Email
 
 exports.verifyEmail = async (req, res, next) => {
@@ -338,7 +315,7 @@ exports.forgotPassword = async (req, res, next) => {
 
     await user.save();
 
-    const resetUrl = `http://localhost:5000/api/v1/auth/reset-password/${resetToken}`;
+    const resetUrl = `${process.env.CLIENT_URL}/reset-password/${resetToken}`;
 
     await sendEmail({
       email: user.email,
@@ -493,25 +470,6 @@ exports.resendVerificationEmail = async (req, res, next) => {
   }
 };
 
-// Logout from all devices
-
-exports.logoutAllDevices = async (req, res, next) => {
-  try {
-    await RefreshToken.deleteMany({
-      user: req.user.id,
-    });
-
-    res.clearCookie("refreshToken");
-
-    return res.status(200).json({
-      success: true,
-      message: "Logged out from all devices successfully",
-    });
-  } catch (error) {
-    next(error);
-  }
-};
-
 // Admin Dashboard
 
 exports.adminDashboard = async (req, res, next) => {
@@ -637,6 +595,48 @@ exports.googleLogin = async (req, res, next) => {
       accessToken,
       refreshToken,
       user,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+//logout
+
+exports.logout = async (req, res, next) => {
+  try {
+    const refreshToken = req.cookies.refreshToken;
+
+    if (refreshToken) {
+      await RefreshToken.findOneAndDelete({
+        token: refreshToken,
+      });
+    }
+
+    res.clearCookie("refreshToken");
+
+    return res.status(200).json({
+      success: true,
+      message: "Logged out successfully",
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// Logout from all devices
+
+exports.logoutAllDevices = async (req, res, next) => {
+  try {
+    await RefreshToken.deleteMany({
+      user: req.user.id,
+    });
+
+    res.clearCookie("refreshToken");
+
+    return res.status(200).json({
+      success: true,
+      message: "Logged out from all devices successfully",
     });
   } catch (error) {
     next(error);
