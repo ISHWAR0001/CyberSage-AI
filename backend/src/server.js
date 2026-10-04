@@ -3,6 +3,7 @@ const cors = require("cors");
 const helmet = require("helmet");
 const morgan = require("morgan");
 const cookieParser = require("cookie-parser");
+const errorHandler = require("./middleware/errorHandler");
 
 const app = express();
 
@@ -18,6 +19,8 @@ app.use(cookieParser());
 const authRoutes = require("./routes/authRoutes");
 
 app.use("/api/v1/auth", authRoutes);
+
+app.use(errorHandler);
 
 app.get("/", (req, res) => {
   res.json({

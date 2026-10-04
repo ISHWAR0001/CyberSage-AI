@@ -6,72 +6,27 @@ const RefreshToken = require("../models/RefreshToken");
 const crypto = require("crypto");
 const sendEmail = require("../services/emailService");
 
-//Register
+const AppError = require("../utils/AppError");
 
 const {
   generateAccessToken,
   generateRefreshToken,
 } = require("../services/tokenService");
 
-exports.register = async (req, res) => {
+const { OAuth2Client } = require("google-auth-library");
+
+const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
+
+//Register
+
+exports.register = async (req, res, next) => {
   try {
-    const { name, email, password, confirmPassword } = req.body;
-
-    if (!name || !email || !password) {
-      return res.status(400).json({
-        success: false,
-        message: "All fields are required",
-      });
-    }
-
-    if (!name || name.trim().length < 3) {
-      return res.status(400).json({
-        success: false,
-        message: "Name must be at least 3 characters",
-      });
-    }
-
-    if (password.length < 8) {
-      return res.status(400).json({
-        success: false,
-        message: "Password must be at least 8 characters long",
-      });
-    }
-
-    if (password !== confirmPassword) {
-      return res.status(400).json({
-        success: false,
-        message: "Passwords do not match",
-      });
-    }
-
-    const passwordRegex =
-      /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&]).{8,}$/;
-
-    if (!passwordRegex.test(password)) {
-      return res.status(400).json({
-        success: false,
-        message:
-          "Password must contain uppercase, lowercase, number and special character",
-      });
-    }
-
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-    if (!emailRegex.test(email)) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid email format",
-      });
-    }
+    const { name, email, password } = req.body;
 
     const existingUser = await User.findOne({ email });
 
     if (existingUser) {
-      return res.status(400).json({
-        success: false,
-        message: "User already exists",
-      });
+      return next(new AppError("User already exists", 400));
     }
 
     const hashedPassword = await bcrypt.hash(password, 10);
@@ -101,40 +56,83 @@ exports.register = async (req, res) => {
     const userResponse = user.toObject();
     delete userResponse.password;
 
-    res.status(201).json({
+    return res.status(201).json({
       success: true,
       message: "User registered successfully",
       user: userResponse,
     });
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error.message,
-    });
+    next(error);
   }
 };
 
 //Login
 
-exports.login = async (req, res) => {
+exports.login = async (req, res, next) => {
   try {
     const { email, password } = req.body;
 
     const user = await User.findOne({ email }).select("+password");
 
     if (!user) {
-      return res.status(404).json({
+      return next(new AppError("User not found", 404));
+    }
+
+    if (user.lockUntil && user.lockUntil > Date.now()) {
+      return res.status(403).json({
         success: false,
-        message: "User not found",
+        message: "Account locked. Try again after 15 minutes",
       });
     }
 
     const isMatch = await bcrypt.compare(password, user.password);
 
     if (!isMatch) {
+      user.failedLoginAttempts += 1;
+
+      if (user.failedLoginAttempts >= 5) {
+        user.lockUntil = Date.now() + 15 * 60 * 1000;
+
+        await user.save();
+
+        await sendEmail({
+          email: user.email,
+          subject: "CyberSage AI Security Alert",
+          html: `
+      <h2>Account Locked</h2>
+      <p>Your account has been temporarily locked because of multiple failed login attempts.</p>
+
+      <p>Lock Duration: 15 Minutes</p>
+
+      <p>If this wasn't you, please reset your password immediately.</p>
+    `,
+        });
+
+        return res.status(403).json({
+          success: false,
+          message:
+            "Account locked for 15 minutes due to multiple failed login attempts",
+        });
+      }
+
+      await user.save();
+
       return res.status(401).json({
         success: false,
-        message: "Invalid credentials",
+        message: `Invalid credentials. ${
+          5 - user.failedLoginAttempts
+        } attempts remaining`,
+      });
+    }
+
+    user.failedLoginAttempts = 0;
+    user.lockUntil = null;
+    await user.save();
+
+    if (!user.isVerified) {
+      return res.status(403).json({
+        success: false,
+        message: "Please verify your email first",
       });
     }
 
@@ -147,13 +145,6 @@ exports.login = async (req, res) => {
       user: user._id,
       deviceInfo,
     });
-
-    if (!user.isVerified) {
-      return res.status(403).json({
-        success: false,
-        message: "Please verify your email first",
-      });
-    }
 
     const accessToken = generateAccessToken(user);
     const refreshToken = generateRefreshToken(user);
@@ -187,35 +178,32 @@ exports.login = async (req, res) => {
       user: userResponse,
     });
   } catch (error) {
-    console.error("LOGIN ERROR =>", error);
-    return res.status(500).json({
-      success: false,
-      message: error.message,
-    });
+    next(error);
   }
 };
 
 //Profile
 
-exports.profile = async (req, res) => {
+exports.profile = async (req, res, next) => {
   try {
     const user = await User.findById(req.user.id).select("-password");
+
+    if (!user) {
+      return next(new AppError("User not found", 404));
+    }
 
     res.status(200).json({
       success: true,
       user,
     });
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error.message,
-    });
+    next(error);
   }
 };
 
 //refresh Token
 
-exports.refreshToken = async (req, res) => {
+exports.refreshToken = async (req, res, next) => {
   try {
     const refreshToken = req.cookies.refreshToken;
 
@@ -271,16 +259,13 @@ exports.refreshToken = async (req, res) => {
       refreshToken: newRefreshToken,
     });
   } catch (error) {
-    return res.status(500).json({
-      success: false,
-      message: error.message,
-    });
+    next(error);
   }
 };
 
 //logout
 
-exports.logout = async (req, res) => {
+exports.logout = async (req, res, next) => {
   try {
     const refreshToken = req.cookies.refreshToken;
 
@@ -297,16 +282,13 @@ exports.logout = async (req, res) => {
       message: "Logged out successfully",
     });
   } catch (error) {
-    return res.status(500).json({
-      success: false,
-      message: error.message,
-    });
+    next(error);
   }
 };
 
 // Verify Email
 
-exports.verifyEmail = async (req, res) => {
+exports.verifyEmail = async (req, res, next) => {
   try {
     const { token } = req.params;
 
@@ -333,26 +315,20 @@ exports.verifyEmail = async (req, res) => {
       message: "Email verified successfully",
     });
   } catch (error) {
-    return res.status(500).json({
-      success: false,
-      message: error.message,
-    });
+    next(error);
   }
 };
 
 // Forgot Password
 
-exports.forgotPassword = async (req, res) => {
+exports.forgotPassword = async (req, res, next) => {
   try {
     const { email } = req.body;
 
     const user = await User.findOne({ email });
 
     if (!user) {
-      return res.status(404).json({
-        success: false,
-        message: "User not found",
-      });
+      return next(new AppError("User not found", 404));
     }
 
     const resetToken = crypto.randomBytes(32).toString("hex");
@@ -379,16 +355,13 @@ exports.forgotPassword = async (req, res) => {
       message: "Password reset email sent",
     });
   } catch (error) {
-    return res.status(500).json({
-      success: false,
-      message: error.message,
-    });
+    next(error);
   }
 };
 
 // Reset Password
 
-exports.resetPassword = async (req, res) => {
+exports.resetPassword = async (req, res, next) => {
   try {
     const { token } = req.params;
     const { password } = req.body;
@@ -399,10 +372,7 @@ exports.resetPassword = async (req, res) => {
     }).select("+password");
 
     if (!user) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid or expired token",
-      });
+      return next(new AppError("Invalid or expired token", 400));
     }
 
     const hashedPassword = await bcrypt.hash(password, 10);
@@ -422,16 +392,13 @@ exports.resetPassword = async (req, res) => {
       message: "Password reset successful",
     });
   } catch (error) {
-    return res.status(500).json({
-      success: false,
-      message: error.message,
-    });
+    next(error);
   }
 };
 
 // Change Password
 
-exports.changePassword = async (req, res) => {
+exports.changePassword = async (req, res, next) => {
   try {
     const { currentPassword, newPassword } = req.body;
 
@@ -465,6 +432,7 @@ exports.changePassword = async (req, res) => {
     await user.save();
 
     // Logout from all devices after password change
+
     await RefreshToken.deleteMany({
       user: user._id,
     });
@@ -474,9 +442,203 @@ exports.changePassword = async (req, res) => {
       message: "Password changed successfully. Please login again.",
     });
   } catch (error) {
-    return res.status(500).json({
-      success: false,
-      message: error.message,
+    next(error);
+  }
+};
+
+// Resend Verification Email
+
+exports.resendVerificationEmail = async (req, res, next) => {
+  try {
+    const { email } = req.body;
+
+    const user = await User.findOne({ email });
+
+    if (!user) {
+      return next(new AppError("User not found", 404));
+    }
+
+    if (user.isVerified) {
+      return next(new AppError("Email already verified", 400));
+    }
+
+    const verificationToken = crypto.randomBytes(32).toString("hex");
+
+    user.verificationToken = verificationToken;
+
+    user.verificationTokenExpiry = Date.now() + 24 * 60 * 60 * 1000;
+
+    await user.save();
+
+    const verificationUrl = `http://localhost:5000/api/v1/auth/verify-email/${verificationToken}`;
+
+    await sendEmail({
+      email: user.email,
+      subject: "Verify Your CyberSage AI Account",
+      html: `
+        <h2>Email Verification</h2>
+        <p>Click below to verify your account:</p>
+        <a href="${verificationUrl}">
+          Verify Email
+        </a>
+      `,
     });
+
+    return res.status(200).json({
+      success: true,
+      message: "Verification email sent successfully",
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// Logout from all devices
+
+exports.logoutAllDevices = async (req, res, next) => {
+  try {
+    await RefreshToken.deleteMany({
+      user: req.user.id,
+    });
+
+    res.clearCookie("refreshToken");
+
+    return res.status(200).json({
+      success: true,
+      message: "Logged out from all devices successfully",
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// Admin Dashboard
+
+exports.adminDashboard = async (req, res, next) => {
+  try {
+    res.status(200).json({
+      success: true,
+      message: "Welcome Admin Dashboard",
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// Get Reports
+
+exports.getReports = async (req, res, next) => {
+  try {
+    res.status(200).json({
+      success: true,
+      message: "Reports fetched successfully",
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// Get My Devices
+
+exports.getMyDevices = async (req, res, next) => {
+  try {
+    const devices = await RefreshToken.find({
+      user: req.user.id,
+    })
+      .select("-token")
+      .sort({ createdAt: -1 });
+
+    return res.status(200).json({
+      success: true,
+      count: devices.length,
+      devices,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// Google Login
+
+exports.googleLogin = async (req, res, next) => {
+  try {
+    const { credential } = req.body;
+
+    const ticket = await googleClient.verifyIdToken({
+      idToken: credential,
+      audience: process.env.GOOGLE_CLIENT_ID,
+    });
+
+    const payload = ticket.getPayload();
+
+    const { sub, email, name, picture, email_verified } = payload;
+
+    if (!email_verified) {
+      return next(new AppError("Google email not verified", 400));
+    }
+
+    let user = await User.findOne({ email });
+
+    // Existing local account
+    if (user && !user.googleId) {
+      user.googleId = sub;
+      user.authProvider = "google";
+
+      if (!user.avatar) {
+        user.avatar = picture;
+      }
+
+      user.isVerified = true;
+
+      await user.save();
+    }
+
+    // New user
+    if (!user) {
+      user = await User.create({
+        name,
+        email,
+        googleId: sub,
+        authProvider: "google",
+        avatar: picture,
+        isVerified: true,
+      });
+    }
+
+    const accessToken = generateAccessToken(user);
+
+    const refreshToken = generateRefreshToken(user);
+
+    const deviceInfo = req.headers["user-agent"] || "Unknown Device";
+
+    const ipAddress =
+      req.headers["x-forwarded-for"] || req.socket.remoteAddress || "";
+
+    await RefreshToken.create({
+      user: user._id,
+      token: refreshToken,
+      deviceInfo,
+      ipAddress,
+      expiresAt: new Date(
+        Date.now() +
+          process.env.REFRESH_TOKEN_EXPIRE_DAYS * 24 * 60 * 60 * 1000,
+      ),
+    });
+
+    res.cookie("refreshToken", refreshToken, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "strict",
+      maxAge: 7 * 24 * 60 * 60 * 1000,
+    });
+
+    return res.status(200).json({
+      success: true,
+      accessToken,
+      refreshToken,
+      user,
+    });
+  } catch (error) {
+    next(error);
   }
 };
