@@ -1,42 +1,83 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { forgotPassword } from "../features/auth/authService";
 
 function ForgotPassword() {
+  const navigate = useNavigate();
+
   const [email, setEmail] = useState("");
+  const [successMessage, setSuccessMessage] = useState("");
+
+  useEffect(() => {
+    const resetLinkSent = sessionStorage.getItem("resetLinkSent");
+
+    if (resetLinkSent === "true") {
+      sessionStorage.removeItem("resetLinkSent");
+      navigate("/", { replace: true });
+    }
+  }, [navigate]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
 
     try {
-      const response = await forgotPassword(email);
+      await forgotPassword(email);
 
-      alert(response.message);
+      sessionStorage.setItem("resetLinkSent", "true");
+
+      setSuccessMessage(
+        "Password reset link has been sent to your email address."
+      );
+
+      setEmail("");
     } catch (error) {
       alert(
         error.response?.data?.message ||
-          "Failed to send reset link"
+        "Failed to send reset link"
       );
     }
   };
 
   return (
     <div>
-      <h1>Forgot Password</h1>
+      {successMessage ? (
+        <>
+          <h2
+            style={{
+              color: "green",
+              textAlign: "center",
+            }}
+          >
+            Reset Link Sent 📧
+          </h2>
 
-      <form onSubmit={handleSubmit}>
-        <input
-          type="email"
-          placeholder="Enter Email"
-          value={email}
-          onChange={(e) =>
-            setEmail(e.target.value)
-          }
-        />
+          <p
+            style={{
+              textAlign: "center",
+              fontSize: "18px",
+            }}
+          >
+            Password reset link has been sent to your email address.
+          </p>
+        </>
+      ) : (
+        <>
+          <h1>Forgot Password</h1>
 
-        <button type="submit">
-          Send Reset Link
-        </button>
-      </form>
+          <form onSubmit={handleSubmit}>
+            <input
+              type="email"
+              placeholder="Enter Email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+            />
+
+            <button type="submit">
+              Send Reset Link
+            </button>
+          </form>
+        </>
+      )}
     </div>
   );
 }

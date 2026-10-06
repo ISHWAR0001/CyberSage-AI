@@ -5,6 +5,18 @@ import { registerUser } from "../features/auth/authService";
 function Register() {
   const navigate = useNavigate();
 
+  useEffect(() => {
+    const registrationCompleted = sessionStorage.getItem(
+      "registrationCompleted",
+    );
+
+    if (registrationCompleted === "true") {
+      sessionStorage.removeItem("registrationCompleted");
+
+      navigate("/", { replace: true });
+    }
+  }, [navigate]);
+
   const [successMessage, setSuccessMessage] = useState("");
 
   const [formData, setFormData] = useState({
@@ -15,14 +27,6 @@ function Register() {
   });
 
   const [loading, setLoading] = useState(false);
-
-  useEffect(() => {
-    const verified = localStorage.getItem("emailVerified");
-
-    if (verified === "true") {
-      navigate("/");
-    }
-  }, [navigate]);
 
   const handleChange = (e) => {
     setFormData((prev) => ({
@@ -39,9 +43,9 @@ function Register() {
 
       await registerUser(formData);
 
-      setSuccessMessage(
-        "Registration successful. Please verify your email."
-      );
+      sessionStorage.setItem("registrationCompleted", "true");
+
+      setSuccessMessage("Registration successful. Please verify your email.");
 
       setFormData({
         name: "",

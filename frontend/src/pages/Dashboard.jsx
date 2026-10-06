@@ -14,7 +14,7 @@ function Dashboard() {
 
       logout();
 
-      navigate("/");
+      navigate("/", { replace: true });
     } catch (error) {
       console.log(error);
     }

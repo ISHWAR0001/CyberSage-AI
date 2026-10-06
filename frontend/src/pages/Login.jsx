@@ -2,6 +2,8 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { loginUser } from "../features/auth/authService";
 import useAuthStore from "../features/auth/authStore";
+import { GoogleLogin } from "@react-oauth/google";
+import { googleLogin } from "../features/auth/authService";
 
 function Login() {
   const navigate = useNavigate();
@@ -44,6 +46,20 @@ function Login() {
     }
   };
 
+  const handleGoogleSuccess = async (credentialResponse) => {
+    try {
+      const response = await googleLogin(credentialResponse.credential);
+
+      setAuth(response);
+
+      navigate("/dashboard");
+    } catch (error) {
+      console.log(error);
+
+      alert(error.response?.data?.message || "Google Login Failed");
+    }
+  };
+
   return (
     <div>
       <h1>Login</h1>
@@ -64,6 +80,14 @@ function Login() {
         />
 
         <button type="submit">Login</button>
+        <div style={{ marginTop: "20px" }}>
+          <GoogleLogin
+            onSuccess={handleGoogleSuccess}
+            onError={() => {
+              alert("Google Login Failed");
+            }}
+          />
+        </div>
         <p>
           <Link to="/forgot-password">Forgot Password?</Link>
         </p>

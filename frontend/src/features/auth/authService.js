@@ -31,3 +31,11 @@ export const verifyEmail = async (token) => {
   const response = await api.get(`/auth/verify-email/${token}`);
   return response.data;
 };
+
+export const googleLogin = async (credential) => {
+  const response = await api.post("/auth/google-login", {
+    credential,
+  });
+
+  return response.data;
+};

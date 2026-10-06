@@ -1,37 +1,60 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-
 import { resetPassword } from "../features/auth/authService";
 
 function ResetPassword() {
   const { token } = useParams();
-
   const navigate = useNavigate();
+
+  const [successMessage, setSuccessMessage] = useState("");
 
   const [formData, setFormData] = useState({
     password: "",
     confirmPassword: "",
   });
 
+  useEffect(() => {
+    const passwordResetCompleted = sessionStorage.getItem(
+      "passwordResetCompleted"
+    );
+
+    if (passwordResetCompleted === "true") {
+      sessionStorage.removeItem("passwordResetCompleted");
+
+      navigate("/", { replace: true });
+    }
+  }, [navigate]);
+
   const handleChange = (e) => {
-    setFormData({
-      ...formData,
+    setFormData((prev) => ({
+      ...prev,
       [e.target.name]: e.target.value,
-    });
+    }));
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
 
     try {
-      const response = await resetPassword(
-        token,
-        formData
+      await resetPassword(token, formData);
+
+      sessionStorage.setItem(
+        "passwordResetCompleted",
+        "true"
       );
 
-      alert(response.message);
+      setSuccessMessage(
+        "Password has been reset successfully."
+      );
 
-      navigate("/");
+      setFormData({
+        password: "",
+        confirmPassword: "",
+      });
+
+      setTimeout(() => {
+        navigate("/", { replace: true });
+      }, 3000);
     } catch (error) {
       alert(
         error.response?.data?.message ||
@@ -42,27 +65,54 @@ function ResetPassword() {
 
   return (
     <div>
-      <h1>Reset Password</h1>
+      {successMessage ? (
+        <>
+          <h2
+            style={{
+              color: "green",
+              textAlign: "center",
+            }}
+          >
+            Password Reset Successful 🎉
+          </h2>
 
-      <form onSubmit={handleSubmit}>
-        <input
-          type="password"
-          name="password"
-          placeholder="New Password"
-          onChange={handleChange}
-        />
+          <p
+            style={{
+              textAlign: "center",
+              fontSize: "18px",
+            }}
+          >
+            Your password has been updated successfully.
+            Redirecting to login...
+          </p>
+        </>
+      ) : (
+        <>
+          <h1>Reset Password</h1>
 
-        <input
-          type="password"
-          name="confirmPassword"
-          placeholder="Confirm Password"
-          onChange={handleChange}
-        />
+          <form onSubmit={handleSubmit}>
+            <input
+              type="password"
+              name="password"
+              placeholder="New Password"
+              value={formData.password}
+              onChange={handleChange}
+            />
 
-        <button type="submit">
-          Reset Password
-        </button>
-      </form>
+            <input
+              type="password"
+              name="confirmPassword"
+              placeholder="Confirm Password"
+              value={formData.confirmPassword}
+              onChange={handleChange}
+            />
+
+            <button type="submit">
+              Reset Password
+            </button>
+          </form>
+        </>
+      )}
     </div>
   );
 }
