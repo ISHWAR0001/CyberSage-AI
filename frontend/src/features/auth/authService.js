@@ -32,10 +32,25 @@ export const verifyEmail = async (token) => {
   return response.data;
 };
 
-export const googleLogin = async (credential) => {
+export const googleLogin = async (credential, socketId) => {
   const response = await api.post("/auth/google-login", {
     credential,
+    socketId,
   });
+
+  return response.data;
+};
+
+// Additional functions for device management
+
+export const getMyDevices = async () => {
+  const response = await api.get("/auth/my-devices");
+
+  return response.data;
+};
+
+export const logoutDevice = async (deviceId) => {
+  const response = await api.delete(`/auth/device/${deviceId}`);
 
   return response.data;
 };

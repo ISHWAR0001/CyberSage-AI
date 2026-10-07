@@ -2,11 +2,12 @@ import { useNavigate } from "react-router-dom";
 import { useEffect, useState } from "react";
 import useAuthStore from "../features/auth/authStore";
 import { logoutUser } from "../features/auth/authService";
+import { getMyDevices } from "../features/auth/authService";
+import { logoutDevice } from "../features/auth/authService";
 
 function Dashboard() {
   const navigate = useNavigate();
-  const [sessionExpired, setSessionExpired] = useState(false);
-
+  const [devices, setDevices] = useState([]);
   const { user, logout } = useAuthStore();
 
   const clearUserSession = () => {
@@ -21,6 +22,8 @@ function Dashboard() {
     try {
       await logoutUser();
 
+      localStorage.removeItem("sessionExpired");
+
       clearUserSession();
 
       navigate("/", {
@@ -31,7 +34,20 @@ function Dashboard() {
     }
   };
 
+  // Logout from a specific device
+
+  const handleLogoutDevice = async (deviceId) => {
+    try {
+      await logoutDevice(deviceId);
+
+      setDevices((prev) => prev.filter((device) => device._id !== deviceId));
+    } catch (error) {
+      console.log(error);
+    }
+  };
+
   // Inactivity Logout
+
   useEffect(() => {
     let timer;
 
@@ -39,7 +55,15 @@ function Dashboard() {
       try {
         await logoutUser();
 
-        setSessionExpired(true);
+        localStorage.setItem("sessionExpired", "true");
+
+        logout();
+
+        localStorage.removeItem("cybersage-auth");
+
+        navigate("/", {
+          replace: true,
+        });
       } catch (error) {
         console.log(error);
       }
@@ -48,10 +72,7 @@ function Dashboard() {
     const resetTimer = () => {
       clearTimeout(timer);
 
-      timer = setTimeout(
-        logoutAfterInactivity,
-        15 * 60 * 1000,
-      );
+      timer = setTimeout(logoutAfterInactivity, 15 * 60 * 1000);
     };
 
     const events = ["mousemove", "keydown", "click", "scroll"];
@@ -67,47 +88,21 @@ function Dashboard() {
     };
   }, []);
 
-  if (sessionExpired) {
-    return (
-      <div>
-        <h2
-          style={{
-            color: "green",
-            textAlign: "center",
-          }}
-        >
-          Session Expired
-        </h2>
+  // Fetch User Devices
 
-        <p
-          style={{
-            textAlign: "center",
-            fontSize: "18px",
-          }}
-        >
-          Your session has expired due to inactivity.
-        </p>
+  useEffect(() => {
+    const fetchDevices = async () => {
+      try {
+        const response = await getMyDevices();
 
-        <div
-          style={{
-            textAlign: "center",
-          }}
-        >
-          <button
-            onClick={() => {
-              clearUserSession();
+        setDevices(response.devices);
+      } catch (error) {
+        console.log(error);
+      }
+    };
 
-              navigate("/", {
-                replace: true,
-              });
-            }}
-          >
-            Login Again
-          </button>
-        </div>
-      </div>
-    );
-  }
+    fetchDevices();
+  }, []);
 
   return (
     <div>
@@ -120,6 +115,36 @@ function Dashboard() {
       <p>{user?.role}</p>
 
       <button onClick={handleLogout}>Logout</button>
+
+      <h2>Active Sessions</h2>
+
+      {devices.map((device) => (
+        <div
+          key={device._id}
+          style={{
+            border: "1px solid #ccc",
+            padding: "10px",
+            marginBottom: "10px",
+          }}
+        >
+          <p>
+            <strong>Device:</strong> {device.deviceInfo || "Unknown Device"}
+          </p>
+
+          <p>
+            <strong>IP:</strong> {device.ipAddress || "Unknown IP"}
+          </p>
+
+          <p>
+            <strong>Last Activity:</strong>{" "}
+            {new Date(device.lastActivity).toLocaleString()}
+          </p>
+
+          <button onClick={() => handleLogoutDevice(device._id)}>
+            Logout Device
+          </button>
+        </div>
+      ))}
     </div>
   );
 }

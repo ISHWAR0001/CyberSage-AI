@@ -2,19 +2,15 @@ const User = require("../models/User");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const RefreshToken = require("../models/RefreshToken");
-
 const crypto = require("crypto");
 const sendEmail = require("../services/emailService");
-
+const UAParser = require("ua-parser-js");
 const AppError = require("../utils/AppError");
-
 const {
   generateAccessToken,
   generateRefreshToken,
 } = require("../services/tokenService");
-
 const { OAuth2Client } = require("google-auth-library");
-
 const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
 
 //Register
@@ -70,9 +66,12 @@ exports.register = async (req, res, next) => {
 
 exports.login = async (req, res, next) => {
   try {
-    const { email, password } = req.body;
+    const { email, password, socketId } = req.body;
 
     const user = await User.findOne({ email }).select("+password");
+
+    console.log("BODY =", req.body);
+    console.log("SOCKET ID RECEIVED =", req.body.socketId);
 
     if (!user) {
       return next(new AppError("User not found", 404));
@@ -136,12 +135,20 @@ exports.login = async (req, res, next) => {
       });
     }
 
-    const deviceInfo = req.headers["user-agent"] || "Unknown Device";
+    const parser = new UAParser(req.headers["user-agent"]);
+
+    const browser = parser.getBrowser().name || "Unknown Browser";
+
+    const os = parser.getOS().name || "Unknown OS";
+
+    const deviceInfo = `${browser} on ${os}`;
+
+    console.log("DEVICE INFO:", deviceInfo);
 
     const ipAddress =
       req.headers["x-forwarded-for"] || req.socket.remoteAddress || "";
 
-    await RefreshToken.findOneAndDelete({
+    await RefreshToken.deleteMany({
       user: user._id,
       deviceInfo,
     });
@@ -154,6 +161,7 @@ exports.login = async (req, res, next) => {
       token: refreshToken,
       deviceInfo,
       ipAddress,
+      socketId,
       expiresAt: new Date(
         Date.now() +
           process.env.REFRESH_TOKEN_EXPIRE_DAYS * 24 * 60 * 60 * 1000,
@@ -530,7 +538,7 @@ exports.getMyDevices = async (req, res, next) => {
 
 exports.googleLogin = async (req, res, next) => {
   try {
-    const { credential } = req.body;
+    const { credential, socketId } = req.body;
 
     const ticket = await googleClient.verifyIdToken({
       idToken: credential,
@@ -587,6 +595,7 @@ exports.googleLogin = async (req, res, next) => {
       token: refreshToken,
       deviceInfo,
       ipAddress,
+      socketId,
       expiresAt: new Date(
         Date.now() +
           process.env.REFRESH_TOKEN_EXPIRE_DAYS * 24 * 60 * 60 * 1000,
@@ -647,6 +656,31 @@ exports.logoutAllDevices = async (req, res, next) => {
     return res.status(200).json({
       success: true,
       message: "Logged out from all devices successfully",
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// Logout from a specific device
+
+exports.logoutDevice = async (req, res, next) => {
+  try {
+    const device = await RefreshToken.findOneAndDelete({
+      _id: req.params.deviceId,
+      user: req.user.id,
+    });
+
+    if (!device) {
+      return res.status(404).json({
+        success: false,
+        message: "Device not found",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Device logged out successfully",
     });
   } catch (error) {
     next(error);

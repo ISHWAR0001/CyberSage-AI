@@ -17,6 +17,7 @@ const {
   getReports,
   getMyDevices,
   googleLogin,
+  logoutDevice,
 } = require("../controllers/authController");
 
 const authorize = require("../middleware/authorize");
@@ -58,6 +59,8 @@ router.put(
 router.post("/resend-verification", resendVerificationEmail);
 router.get("/my-devices", protect, getMyDevices);
 router.post("/google-login", googleLogin);
+
+router.delete("/device/:deviceId", protect, logoutDevice);
 
 // Admin routes
 router.get("/admin/dashboard", protect, authorize("admin"), adminDashboard);

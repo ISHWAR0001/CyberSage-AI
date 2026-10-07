@@ -4,6 +4,7 @@ import { loginUser } from "../features/auth/authService";
 import useAuthStore from "../features/auth/authStore";
 import { GoogleLogin } from "@react-oauth/google";
 import { googleLogin } from "../features/auth/authService";
+import { socket } from "../socket";
 
 function Login() {
   const navigate = useNavigate();
@@ -17,6 +18,20 @@ function Login() {
       });
     }
   }, [isAuthenticated, navigate]);
+
+  const [sessionMessage, setSessionMessage] = useState("");
+
+  useEffect(() => {
+    const expired = localStorage.getItem("sessionExpired");
+
+    if (expired === "true") {
+      setSessionMessage(
+        "Session expired due to inactivity. Please login again.",
+      );
+
+      localStorage.removeItem("sessionExpired");
+    }
+  }, []);
 
   const [formData, setFormData] = useState({
     email: "",
@@ -34,7 +49,10 @@ function Login() {
     e.preventDefault();
 
     try {
-      const response = await loginUser(formData);
+      const response = await loginUser({
+        ...formData,
+        socketId: socket.id,
+      });
 
       console.log(response);
 
@@ -54,9 +72,22 @@ function Login() {
     }
   };
 
+  useEffect(() => {
+    socket.on("connect", () => {
+      console.log("SOCKET ID =", socket.id);
+    });
+
+    return () => {
+      socket.off("connect");
+    };
+  }, []);
+
   const handleGoogleSuccess = async (credentialResponse) => {
     try {
-      const response = await googleLogin(credentialResponse.credential);
+      const response = await googleLogin(
+        credentialResponse.credential,
+        socket.id,
+      );
 
       setAuth(response);
 
@@ -71,6 +102,19 @@ function Login() {
   return (
     <div>
       <h1>Login</h1>
+
+      {sessionMessage && (
+        <div
+          style={{
+            color: "red",
+            textAlign: "center",
+            marginBottom: "15px",
+            fontWeight: "bold",
+          }}
+        >
+          {sessionMessage}
+        </div>
+      )}
 
       <form onSubmit={handleSubmit}>
         <input
