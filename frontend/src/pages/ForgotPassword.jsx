@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { forgotPassword } from "../features/auth/authService";
+import useAuthStore from "../features/auth/authStore";
 
 function ForgotPassword() {
   const navigate = useNavigate();
@@ -17,6 +18,16 @@ function ForgotPassword() {
     }
   }, [navigate]);
 
+  const { isAuthenticated } = useAuthStore();
+
+  useEffect(() => {
+    if (isAuthenticated) {
+      navigate("/dashboard", {
+        replace: true,
+      });
+    }
+  }, [isAuthenticated, navigate]);
+
   const handleSubmit = async (e) => {
     e.preventDefault();
 
@@ -26,15 +37,12 @@ function ForgotPassword() {
       sessionStorage.setItem("resetLinkSent", "true");
 
       setSuccessMessage(
-        "Password reset link has been sent to your email address."
+        "Password reset link has been sent to your email address.",
       );
 
       setEmail("");
     } catch (error) {
-      alert(
-        error.response?.data?.message ||
-        "Failed to send reset link"
-      );
+      alert(error.response?.data?.message || "Failed to send reset link");
     }
   };
 
@@ -72,9 +80,7 @@ function ForgotPassword() {
               onChange={(e) => setEmail(e.target.value)}
             />
 
-            <button type="submit">
-              Send Reset Link
-            </button>
+            <button type="submit">Send Reset Link</button>
           </form>
         </>
       )}

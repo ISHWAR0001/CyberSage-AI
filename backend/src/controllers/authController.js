@@ -229,6 +229,13 @@ exports.refreshToken = async (req, res, next) => {
 
     const user = await User.findById(decoded.id);
 
+    if (!user) {
+      return res.status(401).json({
+        success: false,
+        message: "User not found",
+      });
+    }
+
     await RefreshToken.findOneAndDelete({
       token: refreshToken,
     });
@@ -238,6 +245,8 @@ exports.refreshToken = async (req, res, next) => {
     await RefreshToken.create({
       user: user._id,
       token: newRefreshToken,
+      deviceInfo: storedToken.deviceInfo,
+      ipAddress: storedToken.ipAddress,
       expiresAt: new Date(
         Date.now() +
           process.env.REFRESH_TOKEN_EXPIRE_DAYS * 24 * 60 * 60 * 1000,
@@ -257,6 +266,7 @@ exports.refreshToken = async (req, res, next) => {
       success: true,
       accessToken: newAccessToken,
       refreshToken: newRefreshToken,
+      user,
     });
   } catch (error) {
     next(error);

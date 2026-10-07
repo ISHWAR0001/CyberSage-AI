@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { registerUser } from "../features/auth/authService";
+import useAuthStore from "../features/auth/authStore";
 
 function Register() {
   const navigate = useNavigate();
@@ -16,6 +17,16 @@ function Register() {
       navigate("/", { replace: true });
     }
   }, [navigate]);
+
+  const { isAuthenticated } = useAuthStore();
+
+  useEffect(() => {
+    if (isAuthenticated) {
+      navigate("/dashboard", {
+        replace: true,
+      });
+    }
+  }, [isAuthenticated, navigate]);
 
   const [successMessage, setSuccessMessage] = useState("");
 

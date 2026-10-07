@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { loginUser } from "../features/auth/authService";
 import useAuthStore from "../features/auth/authStore";
@@ -8,7 +8,15 @@ import { googleLogin } from "../features/auth/authService";
 function Login() {
   const navigate = useNavigate();
 
-  const { setAuth } = useAuthStore();
+  const { setAuth, isAuthenticated } = useAuthStore();
+
+  useEffect(() => {
+    if (isAuthenticated) {
+      navigate("/dashboard", {
+        replace: true,
+      });
+    }
+  }, [isAuthenticated, navigate]);
 
   const [formData, setFormData] = useState({
     email: "",

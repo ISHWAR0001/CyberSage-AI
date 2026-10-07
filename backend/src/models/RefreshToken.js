@@ -27,10 +27,20 @@ const refreshTokenSchema = new mongoose.Schema(
       type: String,
       default: "",
     },
+
+    lastActivity: {
+      type: Date,
+      default: Date.now,
+    },
   },
   {
     timestamps: true,
   }
+);
+
+refreshTokenSchema.index(
+  { expiresAt: 1 },
+  { expireAfterSeconds: 0 }
 );
 
 module.exports = mongoose.model(
