@@ -1,13 +1,15 @@
+
 require("dotenv").config();
 
 const app = require("./src/server");
 const connectDB = require("./src/config/db");
+const RefreshToken = require("./src/models/RefreshToken");
+const jwt = require("jsonwebtoken");
 
 const http = require("http");
 const { Server } = require("socket.io");
 
 const PORT = process.env.PORT || 5000;
-
 const server = http.createServer(app);
 
 const io = new Server(server, {
@@ -20,10 +22,42 @@ const io = new Server(server, {
 global.io = io;
 
 io.on("connection", (socket) => {
-  console.log("Socket Connected:", socket.id);
+  console.log("Socket connected:", socket.id);
+
+  socket.on("registerSession", async ({ accessToken } = {}) => {
+    try {
+      if (!accessToken) return;
+
+      const decoded = jwt.verify(
+        accessToken,
+        process.env.JWT_ACCESS_SECRET
+      );
+
+      if (!decoded.sid || !decoded.id) return;
+
+      const session = await RefreshToken.findOneAndUpdate(
+        {
+          user: decoded.id,
+          sessionId: decoded.sid,
+        },
+        {
+          $set: { socketId: socket.id },
+        },
+        { new: true }
+      ).select("_id");
+
+      if (!session) {
+        socket.emit("forceLogout", {
+          message: "Your session has been revoked. Please log in again.",
+        });
+      }
+    } catch (error) {
+      // Ignore invalid or expired registration tokens.
+    }
+  });
 
   socket.on("disconnect", () => {
-    console.log("Socket Disconnected:", socket.id);
+    console.log("Socket disconnected:", socket.id);
   });
 });
 
@@ -32,10 +66,10 @@ const startServer = async () => {
     await connectDB();
 
     server.listen(PORT, () => {
-      console.log(`🚀 CyberSage API running on port ${PORT}`);
+      console.log(`CyberSage API running on port ${PORT}`);
     });
   } catch (err) {
-    console.error("Server Start Error:", err);
+    console.error("Server start error:", err);
   }
 };
 

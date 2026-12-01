@@ -24,13 +24,29 @@ api.interceptors.response.use(
 
   async (error) => {
     const originalRequest = error.config;
+    const url = String(originalRequest?.url || "");
+    const status = error.response?.status;
+
+    const skipRefresh =
+      url.includes("/auth/login") ||
+      url.includes("/auth/register") ||
+      url.includes("/auth/google-login") ||
+      url.includes("/auth/refresh-token") ||
+      url.includes("/auth/logout") ||
+      url.includes("/auth/logout-all") ||
+      url.includes("/auth/device/");
+
+    const isPasswordChangeRequest = url.includes("/auth/change-password");
+    const passwordChangePending =
+      sessionStorage.getItem("passwordChangePending") === "true";
 
     if (
-      error.response?.status === 401 &&
+      status === 401 &&
+      originalRequest &&
       !originalRequest._retry &&
-      !originalRequest.url.includes("/auth/login") &&
-      !originalRequest.url.includes("/auth/register") &&
-      !originalRequest.url.includes("/auth/google-login")
+      !skipRefresh &&
+      !isPasswordChangeRequest &&
+      !passwordChangePending
     ) {
       originalRequest._retry = true;
 
@@ -38,26 +54,35 @@ api.interceptors.response.use(
         const refreshResponse = await axios.post(
           "http://localhost:5000/api/v1/auth/refresh-token",
           {},
-          {
-            withCredentials: true,
-          },
+          { withCredentials: true },
         );
 
         const { accessToken, refreshToken, user } = refreshResponse.data;
 
+        const currentUser = useAuthStore.getState().user;
+
         useAuthStore.getState().setAuth({
-          user,
+          user: {
+            ...user,
+            loginMethod:
+              currentUser?.loginMethod || user?.loginMethod || "password",
+          },
           accessToken,
           refreshToken,
         });
+
+        originalRequest.headers = originalRequest.headers || {};
 
         originalRequest.headers.Authorization = `Bearer ${accessToken}`;
 
         return api(originalRequest);
       } catch (refreshError) {
+        useAuthStore.persist.clearStorage();
         useAuthStore.getState().logout();
 
-        window.location.href = "/";
+        sessionStorage.clear();
+        localStorage.removeItem("sessionExpired");
+        window.location.replace("/");
 
         return Promise.reject(refreshError);
       }

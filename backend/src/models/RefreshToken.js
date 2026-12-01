@@ -37,6 +37,12 @@ const refreshTokenSchema = new mongoose.Schema(
       type: String,
       default: "",
     },
+
+    sessionId: {
+      type: String,
+      required: true,
+      index: true,
+    },
   },
   {
     timestamps: true,

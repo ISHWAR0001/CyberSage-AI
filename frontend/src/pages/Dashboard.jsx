@@ -1,53 +1,60 @@
-import { useNavigate } from "react-router-dom";
 import { useEffect, useState } from "react";
+import { ShieldCheck, Activity, AlertTriangle } from "lucide-react";
 import useAuthStore from "../features/auth/authStore";
 import { logoutUser } from "../features/auth/authService";
-import { getMyDevices } from "../features/auth/authService";
-import { logoutDevice } from "../features/auth/authService";
+import Sidebar from "../components/dashboard/Sidebar";
+import Topbar from "../components/dashboard/Topbar";
+import StatCard from "../components/dashboard/StatCard";
+import SecurityChart from "../components/dashboard/SecurityChart";
+import RecentActivity from "../components/dashboard/RecentActivity";
+import { useNavigate, useLocation } from "react-router-dom";
+import Profile from "./Profile";
+import Settings from "./Settings";
+import Assistant from "./Assistant";
+import Scanner from "./Scanner";
 
 function Dashboard() {
   const navigate = useNavigate();
-  const [devices, setDevices] = useState([]);
+  const location = useLocation();
+  const isProfilePage = location.pathname === "/profile";
+  const isSettingsPage = location.pathname === "/settings";
+  const isAssistantPage = location.pathname === "/assistant";
+  const isScannerPage = location.pathname === "/scanner";
   const { user, logout } = useAuthStore();
 
+  const [collapsed, setCollapsed] = useState(() => {
+    return localStorage.getItem("cybersage-sidebar-collapsed") === "true";
+  });
+
+  useEffect(() => {
+    localStorage.setItem("cybersage-sidebar-collapsed", collapsed);
+  }, [collapsed]);
+
+  const [errorMessage, setErrorMessage] = useState("");
+
+  const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
+
+  // Clear local session
   const clearUserSession = () => {
     logout();
-
     sessionStorage.clear();
-
     localStorage.removeItem("cybersage-auth");
   };
 
+  // Normal logout
   const handleLogout = async () => {
     try {
       await logoutUser();
-
+    } catch (error) {
+      // Complete local logout even if server request fails.
+    } finally {
       localStorage.removeItem("sessionExpired");
-
       clearUserSession();
-
-      navigate("/", {
-        replace: true,
-      });
-    } catch (error) {
-      console.log(error);
+      navigate("/", { replace: true });
     }
   };
 
-  // Logout from a specific device
-
-  const handleLogoutDevice = async (deviceId) => {
-    try {
-      await logoutDevice(deviceId);
-
-      setDevices((prev) => prev.filter((device) => device._id !== deviceId));
-    } catch (error) {
-      console.log(error);
-    }
-  };
-
-  // Inactivity Logout
-
+  // Inactivity logout
   useEffect(() => {
     let timer;
 
@@ -57,15 +64,10 @@ function Dashboard() {
 
         localStorage.setItem("sessionExpired", "true");
 
-        logout();
-
-        localStorage.removeItem("cybersage-auth");
-
-        navigate("/", {
-          replace: true,
-        });
-      } catch (error) {
-        console.log(error);
+        clearUserSession();
+        navigate("/", { replace: true });
+      } catch {
+        setErrorMessage("Unable to end the inactive session.");
       }
     };
 
@@ -88,63 +90,171 @@ function Dashboard() {
     };
   }, []);
 
-  // Fetch User Devices
-
-  useEffect(() => {
-    const fetchDevices = async () => {
-      try {
-        const response = await getMyDevices();
-
-        setDevices(response.devices);
-      } catch (error) {
-        console.log(error);
-      }
-    };
-
-    fetchDevices();
-  }, []);
-
   return (
-    <div>
-      <h1>CyberSage Dashboard</h1>
+    <div className="min-h-screen bg-[#080d18] text-slate-200">
+      {/* Sidebar */}
+      <Sidebar collapsed={collapsed} setCollapsed={setCollapsed} />
 
-      <h2>{user?.name}</h2>
+      {/* Main Content */}
+      <div
+        className={`min-h-screen transition-all duration-300 ${
+          collapsed ? "ml-20" : "ml-64"
+        }`}
+      >
+        {/* Topbar */}
+        <Topbar
+          collapsed={collapsed}
+          setCollapsed={setCollapsed}
+          onLogout={() => setLogoutConfirmOpen(true)}
+        />
 
-      <p>{user?.email}</p>
+        <main className="space-y-7 p-4 sm:p-6 lg:p-8">
+          {isProfilePage ? (
+            <Profile />
+          ) : isSettingsPage ? (
+            <Settings />
+          ) : isAssistantPage ? (
+            <Assistant />
+          ) : isScannerPage ? (
+            <Scanner />
+          ) : (
+            <>
+              {/* Welcome Section */}
+              <section className="flex flex-wrap items-center justify-between gap-4">
+                <div>
+                  <h1 className="text-2xl font-bold text-white sm:text-3xl">
+                    Welcome back, {user?.name || "User"}!
+                  </h1>
 
-      <p>{user?.role}</p>
+                  <p className="mt-2 text-sm text-slate-400">
+                    Here's your cybersecurity overview.
+                  </p>
+                </div>
 
-      <button onClick={handleLogout}>Logout</button>
+                <div className="flex items-center gap-2 rounded-xl border border-emerald-500/20 bg-emerald-500/10 px-4 py-3">
+                  <ShieldCheck className="text-emerald-400" size={20} />
 
-      <h2>Active Sessions</h2>
+                  <span className="text-sm font-medium text-emerald-400">
+                    Security Center
+                  </span>
+                </div>
+              </section>
 
-      {devices.map((device) => (
+              {/* Messages */}
+              {errorMessage && (
+                <div
+                  role="alert"
+                  className="rounded-xl border border-red-500/20 bg-red-500/10 p-4 text-sm text-red-400"
+                >
+                  {errorMessage}
+                </div>
+              )}
+
+              {/* Statistics */}
+              <section>
+                <div className="mb-5 flex items-center gap-2">
+                  <Activity className="text-cyan-400" size={20} />
+
+                  <h2 className="text-lg font-semibold text-white">
+                    Security Overview
+                  </h2>
+                </div>
+
+                <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
+                  <StatCard
+                    title="Threats Detected"
+                    value="24"
+                    change="+12%"
+                    description="Demo data"
+                    type="threats"
+                    positive={false}
+                  />
+
+                  <StatCard
+                    title="Vulnerabilities"
+                    value="08"
+                    change="-5%"
+                    description="Demo data"
+                    type="vulnerabilities"
+                    positive={true}
+                  />
+
+                  <StatCard
+                    title="Active Scans"
+                    value="03"
+                    change="+2"
+                    description="Demo data"
+                    type="scans"
+                    positive={true}
+                  />
+
+                  <StatCard
+                    title="Security Score"
+                    value="92/100"
+                    change="+8%"
+                    description="Illustrative score"
+                    type="score"
+                    positive={true}
+                  />
+                </div>
+              </section>
+
+              {/* Analytics */}
+              <section>
+                <SecurityChart />
+              </section>
+
+              {/* Recent Activity */}
+              <section>
+                <RecentActivity />
+              </section>
+            </>
+          )}
+        </main>
+      </div>
+
+      {/* Normal Logout Confirmation */}
+      {logoutConfirmOpen && (
         <div
-          key={device._id}
-          style={{
-            border: "1px solid #ccc",
-            padding: "10px",
-            marginBottom: "10px",
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) {
+              setLogoutConfirmOpen(false);
+            }
           }}
+          className="fixed inset-0 z-[2000] flex items-center justify-center bg-black/70 p-5 backdrop-blur-sm"
         >
-          <p>
-            <strong>Device:</strong> {device.deviceInfo || "Unknown Device"}
-          </p>
+          <div className="w-full max-w-sm rounded-2xl border border-slate-700 bg-[#111c2e] p-7 text-center shadow-2xl">
+            <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-red-500/10">
+              <AlertTriangle size={27} className="text-red-400" />
+            </div>
 
-          <p>
-            <strong>IP:</strong> {device.ipAddress || "Unknown IP"}
-          </p>
+            <h2 className="text-xl font-semibold text-white">Confirm Logout</h2>
 
-          <p>
-            <strong>Last Activity:</strong>{" "}
-            {new Date(device.lastActivity).toLocaleString()}
-          </p>
+            <p className="mt-3 text-sm text-slate-400">
+              Are you sure you want to logout?
+            </p>
 
-          <button onClick={() => handleLogoutDevice(device._id)}>
-            Logout Device
-          </button>
+            <div className="mt-7 flex justify-center gap-3">
+              <button
+                onClick={async () => {
+                  setLogoutConfirmOpen(false);
+                  await handleLogout();
+                }}
+                className="rounded-lg bg-red-500 px-6 py-2.5 text-sm font-semibold text-white hover:bg-red-600"
+              >
+                Logout
+              </button>
+
+              <button
+                onClick={() => setLogoutConfirmOpen(false)}
+                className="rounded-lg border border-slate-700 px-6 py-2.5 text-sm font-medium text-slate-300 hover:bg-slate-800"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
         </div>
-      ))}
+      )}
     </div>
   );
 }

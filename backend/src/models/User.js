@@ -15,6 +15,24 @@ const userSchema = new mongoose.Schema(
       lowercase: true,
     },
 
+    pendingEmail: {
+      type: String,
+      lowercase: true,
+      trim: true,
+      default: null,
+    },
+
+    emailChangeTokenHash: {
+      type: String,
+      default: null,
+      select: false,
+    },
+
+    emailChangeTokenExpiry: {
+      type: Date,
+      default: null,
+    },
+
     password: {
       type: String,
       select: false,
@@ -24,15 +42,42 @@ const userSchema = new mongoose.Schema(
       minlength: 6,
     },
 
+    // RBAC authorization role — do not confuse with professionalRole
     role: {
       type: String,
       enum: ["admin", "analyst", "viewer"],
       default: "viewer",
     },
 
+    professionalRole: {
+      type: String,
+      enum: [
+        "Student",
+        "Developer",
+        "Security Analyst",
+        "Penetration Tester",
+        "Security Researcher",
+        "IT Professional",
+        "Other",
+      ],
+      required: true,
+      trim: true,
+    },
+
+    otherProfessionalRole: {
+      type: String,
+      trim: true,
+      default: "",
+    },
+
     avatar: {
       type: String,
       default: "",
+    },
+
+    dateOfBirth: {
+      type: Date,
+      required: true,
     },
 
     isVerified: {
@@ -80,10 +125,50 @@ const userSchema = new mongoose.Schema(
       type: Date,
       default: null,
     },
+
+    notificationPreferences: {
+      email: {
+        type: Boolean,
+        default: true,
+      },
+      security: {
+        type: Boolean,
+        default: true,
+      },
+      inApp: {
+        type: Boolean,
+        default: true,
+      },
+    },
+
+    twoFactorAuth: {
+      enabled: {
+        type: Boolean,
+        default: false,
+      },
+
+      secret: {
+        type: String,
+        default: null,
+        select: false,
+      },
+
+      pendingSecret: {
+        type: String,
+        default: null,
+        select: false,
+      },
+
+      recoveryCodes: {
+        type: [String],
+        default: [],
+        select: false,
+      },
+    },
   },
   {
     timestamps: true,
-  }
+  },
 );
 
 module.exports = mongoose.model("User", userSchema);
