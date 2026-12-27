@@ -12,6 +12,9 @@ import Profile from "./Profile";
 import Settings from "./Settings";
 import Assistant from "./Assistant";
 import Scanner from "./Scanner";
+import Reports from "../components/dashboard/Reports";
+import ThreatIntelligence from "../components/dashboard/ThreatIntelligence";
+import News from "../components/dashboard/News";
 
 function Dashboard() {
   const navigate = useNavigate();
@@ -20,6 +23,9 @@ function Dashboard() {
   const isSettingsPage = location.pathname === "/settings";
   const isAssistantPage = location.pathname === "/assistant";
   const isScannerPage = location.pathname === "/scanner";
+  const isReportsPage = location.pathname === "/reports";
+  const isThreatsPage = location.pathname === "/threats";
+  const isNewsPage = location.pathname === "/news";
   const { user, logout } = useAuthStore();
 
   const [collapsed, setCollapsed] = useState(() => {
@@ -117,6 +123,12 @@ function Dashboard() {
             <Assistant />
           ) : isScannerPage ? (
             <Scanner />
+          ) : isReportsPage ? (
+            <Reports />
+          ) : isThreatsPage ? (
+            <ThreatIntelligence />
+          ) : isNewsPage ? (
+            <News />
           ) : (
             <>
               {/* Welcome Section */}

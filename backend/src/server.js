@@ -7,6 +7,9 @@ const errorHandler = require("./middleware/errorHandler");
 const trustedDeviceRoutes = require("./routes/trustedDeviceRoutes");
 const assistantRoutes = require("./routes/assistantRoutes");
 const scannerRoutes = require("./routes/scannerRoutes");
+const reportsRoutes = require("./routes/reportsRoutes");
+const threatIntelligenceRoutes = require("./routes/threatIntelligenceRoutes");
+const newsRoutes = require("./routes/newsRoutes");
 const app = express();
 
 app.use(
@@ -31,6 +34,9 @@ app.use("/api/v1/settings", settingsRoutes);
 app.use("/api/v1/trusted-devices", trustedDeviceRoutes);
 app.use("/api/v1/assistant", assistantRoutes);
 app.use("/api/v1/scanner", scannerRoutes);
+app.use("/api/v1/reports", reportsRoutes);
+app.use("/api/v1/threat-intelligence", threatIntelligenceRoutes);
+app.use("/api/v1/news", newsRoutes);
 
 app.use(errorHandler);
 

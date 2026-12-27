@@ -1,9 +1,3 @@
-const { GoogleGenAI } = require("@google/genai");
-
-const ai = new GoogleGenAI({
-  apiKey: process.env.GEMINI_API_KEY,
-});
-
 const SYSTEM_INSTRUCTION = `
 You are CyberSage AI, a professional cybersecurity assistant.
 
@@ -24,19 +18,53 @@ Safety rules:
 `;
 
 const generateAIResponse = async (userMessage) => {
-  const response = await ai.models.generateContent({
-    model: process.env.GEMINI_MODEL || "gemini-2.5-flash",
-    contents: userMessage,
-    config: {
-      systemInstruction: SYSTEM_INSTRUCTION,
-      temperature: 0.5,
-      maxOutputTokens: 2048,
+  const apiKey = process.env.OPENROUTER_API_KEY;
+  const model = process.env.OPENROUTER_MODEL || "deepseek/deepseek-chat";
+  const baseURL = (
+    process.env.OPENROUTER_BASE_URL || "https://openrouter.ai/api/v1"
+  ).replace(/\/+$/, "");
+
+  if (!apiKey) {
+    throw new Error("OpenRouter API key is not configured.");
+  }
+
+  const response = await fetch(`${baseURL}/chat/completions`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      "Content-Type": "application/json",
+      "HTTP-Referer": "http://localhost:5173",
+      "X-Title": "CyberSage AI",
     },
+    body: JSON.stringify({
+      model,
+      messages: [
+        {
+          role: "system",
+          content: SYSTEM_INSTRUCTION,
+        },
+        {
+          role: "user",
+          content: userMessage,
+        },
+      ],
+      temperature: 0.5,
+      max_tokens: 2048,
+    }),
   });
 
-  const answer = response.text;
+  const data = await response.json();
 
-  if (!answer) {
+  if (!response.ok) {
+    console.error("OpenRouter API Error:", data);
+    throw new Error(
+      data?.error?.message || `OpenRouter request failed: ${response.status}`
+    );
+  }
+
+  const answer = data?.choices?.[0]?.message?.content;
+
+  if (!answer || typeof answer !== "string") {
     throw new Error("AI returned an empty response.");
   }
 

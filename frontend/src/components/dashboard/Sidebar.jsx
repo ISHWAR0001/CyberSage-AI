@@ -6,6 +6,7 @@ import {
   ScanSearch,
   Radar,
   FileText,
+  Newspaper,
   ChevronLeft,
   ChevronRight,
   ShieldCheck,
@@ -17,6 +18,7 @@ const menuItems = [
   { name: "Vulnerability Scanner", path: "/scanner", icon: ScanSearch },
   { name: "Threat Intelligence", path: "/threats", icon: Radar },
   { name: "Reports", path: "/reports", icon: FileText },
+  { name: "Cyber & AI News", path: "/news", icon: Newspaper },
 ];
 
 function Sidebar({ collapsed, setCollapsed }) {

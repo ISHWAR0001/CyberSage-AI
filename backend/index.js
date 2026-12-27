@@ -1,9 +1,9 @@
-
 require("dotenv").config();
 
 const app = require("./src/server");
 const connectDB = require("./src/config/db");
 const RefreshToken = require("./src/models/RefreshToken");
+const { startNewsScheduler } = require("./src/services/newsScheduler");
 const jwt = require("jsonwebtoken");
 
 const http = require("http");
@@ -28,10 +28,7 @@ io.on("connection", (socket) => {
     try {
       if (!accessToken) return;
 
-      const decoded = jwt.verify(
-        accessToken,
-        process.env.JWT_ACCESS_SECRET
-      );
+      const decoded = jwt.verify(accessToken, process.env.JWT_ACCESS_SECRET);
 
       if (!decoded.sid || !decoded.id) return;
 
@@ -43,7 +40,7 @@ io.on("connection", (socket) => {
         {
           $set: { socketId: socket.id },
         },
-        { new: true }
+        { new: true },
       ).select("_id");
 
       if (!session) {
@@ -64,6 +61,8 @@ io.on("connection", (socket) => {
 const startServer = async () => {
   try {
     await connectDB();
+
+    startNewsScheduler();
 
     server.listen(PORT, () => {
       console.log(`CyberSage API running on port ${PORT}`);
