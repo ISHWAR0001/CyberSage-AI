@@ -56,6 +56,15 @@ export const googleLogin = async (credential, socketId) => {
   return response.data;
 };
 
+export const completeGoogleRegistration = async (data) => {
+  const response = await api.post(
+    "/auth/complete-google-registration",
+    data,
+  );
+
+  return response.data;
+};
+
 export const getMyDevices = async () => {
   const response = await api.get("/auth/my-devices");
   return response.data;

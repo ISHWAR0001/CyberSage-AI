@@ -6,6 +6,7 @@ import { socket } from "../socket";
 import {
   loginUser,
   googleLogin,
+  completeGoogleRegistration,
   verifyTwoFactorLogin,
   getLoginApprovalStatus,
   completeApprovedLogin,
@@ -27,6 +28,20 @@ function Login() {
 
   const [sessionMessage, setSessionMessage] = useState("");
   const [isSigningIn, setIsSigningIn] = useState(false);
+
+  // Google Profile Completion
+  const [googleOnboardingToken, setGoogleOnboardingToken] = useState("");
+
+  const [googleProfileData, setGoogleProfileData] = useState({
+    dateOfBirth: "",
+    professionalRole: "Student",
+    otherProfessionalRole: "",
+  });
+
+  const [isCompletingGoogleRegistration, setIsCompletingGoogleRegistration] =
+    useState(false);
+
+  const [googleRegistrationError, setGoogleRegistrationError] = useState("");
 
   useEffect(() => {
     const expired = localStorage.getItem("sessionExpired");
@@ -62,6 +77,15 @@ function Login() {
       ...formData,
       [e.target.name]: e.target.value,
     });
+  };
+
+  const handleGoogleProfileChange = (e) => {
+    const { name, value } = e.target;
+
+    setGoogleProfileData((prev) => ({
+      ...prev,
+      [name]: value,
+    }));
   };
 
   const handleSubmit = async (e) => {
@@ -282,6 +306,17 @@ function Login() {
         socket.id,
       );
 
+      if (response.requiresProfileCompletion) {
+        setGoogleOnboardingToken(response.onboardingToken);
+        setGoogleRegistrationError("");
+        setGoogleProfileData({
+          dateOfBirth: "",
+          professionalRole: "Student",
+          otherProfessionalRole: "",
+        });
+        return;
+      }
+
       if (response.requiresTwoFactor) {
         setLoginMethod("google");
         setChallengeToken(response.challengeToken);
@@ -308,6 +343,69 @@ function Login() {
       alert(
         error.response?.data?.message || error.message || "Google Login Failed",
       );
+    }
+  };
+
+  const handleCompleteGoogleRegistration = async (e) => {
+    e.preventDefault();
+
+    try {
+      setIsCompletingGoogleRegistration(true);
+      setGoogleRegistrationError("");
+
+      // Ensure Socket.IO is connected
+      if (!socket.connected) {
+        await new Promise((resolve, reject) => {
+          const onConnect = () => {
+            cleanup();
+            resolve();
+          };
+
+          const onError = (error) => {
+            cleanup();
+            reject(error);
+          };
+
+          const cleanup = () => {
+            socket.off("connect", onConnect);
+            socket.off("connect_error", onError);
+          };
+
+          socket.once("connect", onConnect);
+          socket.once("connect_error", onError);
+          socket.connect();
+        });
+      }
+
+      const response = await completeGoogleRegistration({
+        onboardingToken: googleOnboardingToken,
+        dateOfBirth: googleProfileData.dateOfBirth,
+        professionalRole: googleProfileData.professionalRole,
+        otherProfessionalRole: googleProfileData.otherProfessionalRole,
+        socketId: socket.id,
+      });
+
+      if (response.requiresDeviceApproval) {
+        setLoginMethod("google");
+        approvalCompleted.current = false;
+        setApprovalMessage(response.message || "");
+        setApprovalError("");
+        setGoogleOnboardingToken("");
+        setDeviceApprovalToken(response.approvalToken);
+        return;
+      }
+
+      setGoogleRegistrationError(
+        "Registration completed, but device approval was not initiated. Please contact support.",
+      );
+    } catch (error) {
+      setGoogleRegistrationError(
+        error.response?.data?.message ||
+          error.message ||
+          "Google registration failed. Please try again.",
+      );
+    } finally {
+      setIsCompletingGoogleRegistration(false);
     }
   };
 
@@ -349,7 +447,114 @@ function Login() {
             </div>
           )}
 
-          {deviceApprovalToken ? (
+          {googleOnboardingToken ? (
+            <form
+              onSubmit={handleCompleteGoogleRegistration}
+              className="space-y-4"
+            >
+              <div className="text-center">
+                <Shield size={38} className="mx-auto mb-3 text-cyan-400" />
+
+                <h2 className="text-2xl font-bold text-white">
+                  Complete Your Profile
+                </h2>
+
+                <p className="mt-2 text-sm text-slate-400">
+                  Just a few more details to create your CyberSage account.
+                </p>
+              </div>
+
+              <div>
+                <label className="mb-2 block text-sm font-medium text-slate-300">
+                  Date of Birth
+                </label>
+
+                <input
+                  type="date"
+                  name="dateOfBirth"
+                  value={googleProfileData.dateOfBirth}
+                  onChange={handleGoogleProfileChange}
+                  max={new Date().toISOString().split("T")[0]}
+                  required
+                  className="w-full rounded-xl border border-slate-700 bg-[#0b1220] px-4 py-3 text-white outline-none focus:border-cyan-400"
+                />
+              </div>
+
+              <div>
+                <label className="mb-2 block text-sm font-medium text-slate-300">
+                  Professional Role
+                </label>
+
+                <select
+                  name="professionalRole"
+                  value={googleProfileData.professionalRole}
+                  onChange={handleGoogleProfileChange}
+                  required
+                  className="w-full rounded-xl border border-slate-700 bg-[#0b1220] px-4 py-3 text-white outline-none focus:border-cyan-400"
+                >
+                  <option value="Student">Student</option>
+                  <option value="Developer">Developer</option>
+                  <option value="Security Analyst">Security Analyst</option>
+                  <option value="Penetration Tester">Penetration Tester</option>
+                  <option value="Security Researcher">
+                    Security Researcher
+                  </option>
+                  <option value="IT Professional">IT Professional</option>
+                  <option value="Other">Other</option>
+                </select>
+              </div>
+
+              {googleProfileData.professionalRole === "Other" && (
+                <div>
+                  <label className="mb-2 block text-sm font-medium text-slate-300">
+                    Specify Your Professional Role
+                  </label>
+
+                  <input
+                    type="text"
+                    name="otherProfessionalRole"
+                    value={googleProfileData.otherProfessionalRole}
+                    onChange={handleGoogleProfileChange}
+                    placeholder="Enter your professional role"
+                    required
+                    className="w-full rounded-xl border border-slate-700 bg-[#0b1220] px-4 py-3 text-white outline-none focus:border-cyan-400"
+                  />
+                </div>
+              )}
+
+              {googleRegistrationError && (
+                <p className="text-sm text-red-400">
+                  {googleRegistrationError}
+                </p>
+              )}
+
+              <button
+                type="submit"
+                disabled={isCompletingGoogleRegistration}
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-cyan-500 py-3 font-semibold text-[#07111e] transition hover:bg-cyan-400 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {isCompletingGoogleRegistration ? (
+                  <>
+                    <Loader2 size={18} className="animate-spin" />
+                    Creating Account...
+                  </>
+                ) : (
+                  "Complete Registration"
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setGoogleOnboardingToken("");
+                  setGoogleRegistrationError("");
+                }}
+                className="w-full text-sm text-slate-400 transition hover:text-cyan-400"
+              >
+                Back to Login
+              </button>
+            </form>
+          ) : deviceApprovalToken ? (
             <div className="py-5 text-center">
               <Shield size={42} className="mx-auto mb-5 text-cyan-400" />
               <h2 className="text-2xl font-bold text-white">

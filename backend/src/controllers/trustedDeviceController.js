@@ -355,14 +355,14 @@ exports.completeApprovedLogin = async (req, res, next) => {
       res.cookie(trustedDeviceCookieName, rawDeviceToken, {
         httpOnly: true,
         secure: process.env.NODE_ENV === "production",
-        sameSite: "strict",
+        sameSite: process.env.NODE_ENV === "production" ? "none" : "lax",
         maxAge: 30 * 24 * 60 * 60 * 1000,
       });
     } else {
       res.clearCookie(trustedDeviceCookieName, {
         httpOnly: true,
         secure: process.env.NODE_ENV === "production",
-        sameSite: "strict",
+        sameSite: process.env.NODE_ENV === "production" ? "none" : "lax",
       });
     }
 
