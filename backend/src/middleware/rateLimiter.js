@@ -1,17 +1,16 @@
 const rateLimit = require("express-rate-limit");
 const { RedisStore } = require("rate-limit-redis");
 
-const redisClient = require("../config/redis");
+const { sendRedisCommand } = require("../config/redis");
 
 exports.loginLimiter = rateLimit({
   store: new RedisStore({
-    sendCommand: (...args) =>
-      redisClient.sendCommand(args),
+    sendCommand: sendRedisCommand,
   }),
 
   windowMs: 15 * 60 * 1000,
 
-  max: 50,
+  max: 5,
 
   standardHeaders: true,
 
@@ -26,8 +25,7 @@ exports.loginLimiter = rateLimit({
 
 exports.forgotPasswordLimiter = rateLimit({
   store: new RedisStore({
-    sendCommand: (...args) =>
-      redisClient.sendCommand(args),
+    sendCommand: sendRedisCommand,
   }),
 
   windowMs: 60 * 60 * 1000,
@@ -43,8 +41,7 @@ exports.forgotPasswordLimiter = rateLimit({
 
 exports.changePasswordLimiter = rateLimit({
   store: new RedisStore({
-    sendCommand: (...args) =>
-      redisClient.sendCommand(args),
+    sendCommand: sendRedisCommand,
     prefix: "rl:change-password:",
   }),
 
@@ -65,8 +62,7 @@ exports.changePasswordLimiter = rateLimit({
 
 exports.assistantLimiter = rateLimit({
   store: new RedisStore({
-    sendCommand: (...args) =>
-      redisClient.sendCommand(args),
+    sendCommand: sendRedisCommand,
     prefix: "rl:assistant:",
   }),
 
@@ -88,8 +84,7 @@ exports.assistantLimiter = rateLimit({
 
 exports.scannerLimiter = rateLimit({
   store: new RedisStore({
-    sendCommand: (...args) =>
-      redisClient.sendCommand(args),
+    sendCommand: sendRedisCommand,
     prefix: "rl:scanner:",
   }),
 

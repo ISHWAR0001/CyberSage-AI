@@ -1,16 +1,45 @@
 const { createClient } = require("redis");
 
-const redisClient = createClient({
-  url: process.env.REDIS_URL,
-});
+let redisClient;
+let connectionPromise;
 
-redisClient.on("error", (err) => {
-  console.error("Redis Error:", err);
-});
+const getRedisClient = async () => {
+  if (!process.env.REDIS_URL) {
+    throw new Error("REDIS_URL is not configured.");
+  }
 
-(async () => {
-  await redisClient.connect();
-  console.log("✅ Redis Connected");
-})();
+  if (!redisClient) {
+    redisClient = createClient({
+      url: process.env.REDIS_URL,
+    });
 
-module.exports = redisClient;
+    redisClient.on("error", (error) => {
+      console.error("Redis Error:", error.message);
+    });
+  }
+
+  if (redisClient.isReady) {
+    return redisClient;
+  }
+
+  if (!connectionPromise) {
+    connectionPromise = redisClient.connect().catch((error) => {
+      connectionPromise = null;
+      throw error;
+    });
+  }
+
+  await connectionPromise;
+
+  return redisClient;
+};
+
+const sendRedisCommand = async (...args) => {
+  const client = await getRedisClient();
+  return client.sendCommand(args);
+};
+
+module.exports = {
+  getRedisClient,
+  sendRedisCommand,
+};
