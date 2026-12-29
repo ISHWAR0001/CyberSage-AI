@@ -10,6 +10,7 @@ const scannerRoutes = require("./routes/scannerRoutes");
 const reportsRoutes = require("./routes/reportsRoutes");
 const threatIntelligenceRoutes = require("./routes/threatIntelligenceRoutes");
 const newsRoutes = require("./routes/newsRoutes");
+const dashboardRoutes = require("./routes/dashboardRoutes");
 const app = express();
 
 app.set("trust proxy", 1);
@@ -43,6 +44,7 @@ const settingsRoutes = require("./routes/settingsRoutes");
 
 app.use("/api/v1/auth", authRoutes);
 app.use("/api/v1/settings", settingsRoutes);
+app.use("/api/v1/dashboard", dashboardRoutes);
 app.use("/api/v1/trusted-devices", trustedDeviceRoutes);
 app.use("/api/v1/assistant", assistantRoutes);
 app.use("/api/v1/scanner", scannerRoutes);

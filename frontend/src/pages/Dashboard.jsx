@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { ShieldCheck, Activity, AlertTriangle } from "lucide-react";
 import useAuthStore from "../features/auth/authStore";
 import { logoutUser } from "../features/auth/authService";
+import dashboardService from "../features/dashboard/dashboardService";
 import Sidebar from "../components/dashboard/Sidebar";
 import Topbar from "../components/dashboard/Topbar";
 import StatCard from "../components/dashboard/StatCard";
@@ -19,6 +20,7 @@ import News from "../components/dashboard/News";
 function Dashboard() {
   const navigate = useNavigate();
   const location = useLocation();
+
   const isProfilePage = location.pathname === "/profile";
   const isSettingsPage = location.pathname === "/settings";
   const isAssistantPage = location.pathname === "/assistant";
@@ -26,28 +28,80 @@ function Dashboard() {
   const isReportsPage = location.pathname === "/reports";
   const isThreatsPage = location.pathname === "/threats";
   const isNewsPage = location.pathname === "/news";
+
   const { user, logout } = useAuthStore();
 
   const [collapsed, setCollapsed] = useState(() => {
     return localStorage.getItem("cybersage-sidebar-collapsed") === "true";
   });
 
+  const [errorMessage, setErrorMessage] = useState("");
+  const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
+
+  const [dashboardData, setDashboardData] = useState({
+    overview: {
+      totalScans: 0,
+      totalFindings: 0,
+      criticalFindings: 0,
+      highFindings: 0,
+      mediumFindings: 0,
+      lowFindings: 0,
+      infoFindings: 0,
+      activeScans: 0,
+      threatsDetected: 0,
+      securityScore: 0,
+    },
+    weeklyActivity: [],
+    recentActivity: [],
+  });
+
+  const [dashboardLoading, setDashboardLoading] = useState(true);
+
   useEffect(() => {
     localStorage.setItem("cybersage-sidebar-collapsed", collapsed);
   }, [collapsed]);
 
-  const [errorMessage, setErrorMessage] = useState("");
+  // Fetch authenticated user's dashboard data
+  useEffect(() => {
+    let isMounted = true;
 
-  const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
+    const fetchDashboard = async () => {
+      try {
+        setDashboardLoading(true);
 
-  // Clear local session
+        const data = await dashboardService.getOverview();
+
+        if (isMounted) {
+          setDashboardData(data);
+          setErrorMessage("");
+        }
+      } catch (error) {
+        if (isMounted) {
+          setErrorMessage(
+            error.response?.data?.message ||
+              "Unable to load dashboard data. Please refresh the page."
+          );
+        }
+      } finally {
+        if (isMounted) {
+          setDashboardLoading(false);
+        }
+      }
+    };
+
+    fetchDashboard();
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
   const clearUserSession = () => {
     logout();
     sessionStorage.clear();
     localStorage.removeItem("cybersage-auth");
   };
 
-  // Normal logout
   const handleLogout = async () => {
     try {
       await logoutUser();
@@ -79,7 +133,6 @@ function Dashboard() {
 
     const resetTimer = () => {
       clearTimeout(timer);
-
       timer = setTimeout(logoutAfterInactivity, 15 * 60 * 1000);
     };
 
@@ -91,23 +144,21 @@ function Dashboard() {
 
     return () => {
       clearTimeout(timer);
-
       events.forEach((event) => window.removeEventListener(event, resetTimer));
     };
   }, []);
 
+  const overview = dashboardData.overview;
+
   return (
     <div className="min-h-screen bg-[#080d18] text-slate-200">
-      {/* Sidebar */}
       <Sidebar collapsed={collapsed} setCollapsed={setCollapsed} />
 
-      {/* Main Content */}
       <div
         className={`min-h-screen transition-all duration-300 ${
           collapsed ? "ml-20" : "ml-64"
         }`}
       >
-        {/* Topbar */}
         <Topbar
           collapsed={collapsed}
           setCollapsed={setCollapsed}
@@ -145,14 +196,13 @@ function Dashboard() {
 
                 <div className="flex items-center gap-2 rounded-xl border border-emerald-500/20 bg-emerald-500/10 px-4 py-3">
                   <ShieldCheck className="text-emerald-400" size={20} />
-
                   <span className="text-sm font-medium text-emerald-400">
                     Security Center
                   </span>
                 </div>
               </section>
 
-              {/* Messages */}
+              {/* API Messages */}
               {errorMessage && (
                 <div
                   role="alert"
@@ -172,60 +222,73 @@ function Dashboard() {
                   </h2>
                 </div>
 
-                <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
-                  <StatCard
-                    title="Threats Detected"
-                    value="24"
-                    change="+12%"
-                    description="Demo data"
-                    type="threats"
-                    positive={false}
-                  />
+                {dashboardLoading ? (
+                  <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
+                    {[1, 2, 3, 4].map((item) => (
+                      <div
+                        key={item}
+                        className="h-36 animate-pulse rounded-2xl border border-slate-800 bg-[#111c2e]"
+                      />
+                    ))}
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
+                    <StatCard
+                      title="Threats Detected"
+                      value={overview.threatsDetected}
+                      description="Threat event tracking not yet enabled"
+                      type="threats"
+                    />
 
-                  <StatCard
-                    title="Vulnerabilities"
-                    value="08"
-                    change="-5%"
-                    description="Demo data"
-                    type="vulnerabilities"
-                    positive={true}
-                  />
+                    <StatCard
+                      title="Vulnerabilities"
+                      value={overview.totalFindings}
+                      description={`${overview.criticalFindings} critical · ${overview.highFindings} high`}
+                      type="vulnerabilities"
+                    />
 
-                  <StatCard
-                    title="Active Scans"
-                    value="03"
-                    change="+2"
-                    description="Demo data"
-                    type="scans"
-                    positive={true}
-                  />
+                    <StatCard
+                      title="Active Scans"
+                      value={overview.activeScans}
+                      description="Currently running scans"
+                      type="scans"
+                    />
 
-                  <StatCard
-                    title="Security Score"
-                    value="92/100"
-                    change="+8%"
-                    description="Illustrative score"
-                    type="score"
-                    positive={true}
-                  />
-                </div>
+                    <StatCard
+                      title="Security Score"
+                      value={`${overview.securityScore}/100`}
+                      description="Estimated from latest scan risk score"
+                      type="score"
+                    />
+                  </div>
+                )}
               </section>
 
               {/* Analytics */}
               <section>
-                <SecurityChart />
+                {dashboardLoading ? (
+                  <div className="h-96 animate-pulse rounded-2xl border border-slate-800 bg-[#111c2e]" />
+                ) : (
+                  <SecurityChart data={dashboardData.weeklyActivity} />
+                )}
               </section>
 
               {/* Recent Activity */}
               <section>
-                <RecentActivity />
+                {dashboardLoading ? (
+                  <div className="h-64 animate-pulse rounded-2xl border border-slate-800 bg-[#111c2e]" />
+                ) : (
+                  <RecentActivity
+                    activities={dashboardData.recentActivity}
+                  />
+                )}
               </section>
             </>
           )}
         </main>
       </div>
 
-      {/* Normal Logout Confirmation */}
+      {/* Logout Confirmation */}
       {logoutConfirmOpen && (
         <div
           onMouseDown={(e) => {
@@ -240,7 +303,9 @@ function Dashboard() {
               <AlertTriangle size={27} className="text-red-400" />
             </div>
 
-            <h2 className="text-xl font-semibold text-white">Confirm Logout</h2>
+            <h2 className="text-xl font-semibold text-white">
+              Confirm Logout
+            </h2>
 
             <p className="mt-3 text-sm text-slate-400">
               Are you sure you want to logout?

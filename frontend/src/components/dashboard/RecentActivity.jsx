@@ -1,46 +1,12 @@
 import {
   ShieldAlert,
-  Bug,
   ScanSearch,
   CheckCircle,
   Clock,
-  ArrowUpRight,
+  Bug,
+  ShieldCheck,
+  LockKeyhole,
 } from "lucide-react";
-
-const activities = [
-  {
-    id: 1,
-    title: "Critical vulnerability detected",
-    description: "SQL Injection vulnerability found during web scan.",
-    time: "10 minutes ago",
-    type: "critical",
-    status: "Critical",
-  },
-  {
-    id: 2,
-    title: "Security scan completed",
-    description: "Network scan completed successfully.",
-    time: "35 minutes ago",
-    type: "success",
-    status: "Completed",
-  },
-  {
-    id: 3,
-    title: "Suspicious activity detected",
-    description: "Multiple failed login attempts detected.",
-    time: "1 hour ago",
-    type: "warning",
-    status: "Warning",
-  },
-  {
-    id: 4,
-    title: "Vulnerability assessment completed",
-    description: "Application security assessment generated.",
-    time: "3 hours ago",
-    type: "info",
-    status: "Completed",
-  },
-];
 
 const activityConfig = {
   critical: {
@@ -69,69 +35,144 @@ const activityConfig = {
   },
 };
 
-function RecentActivity() {
+function getRelativeTime(date) {
+  if (!date) return "Time unavailable";
+
+  const timestamp = new Date(date).getTime();
+
+  if (Number.isNaN(timestamp)) return "Time unavailable";
+
+  const diff = Math.max(0, Date.now() - timestamp);
+  const minutes = Math.floor(diff / 60000);
+
+  if (minutes < 1) return "Just now";
+  if (minutes < 60) return `${minutes} minute(s) ago`;
+
+  const hours = Math.floor(minutes / 60);
+
+  if (hours < 24) return `${hours} hour(s) ago`;
+
+  const days = Math.floor(hours / 24);
+
+  return `${days} day(s) ago`;
+}
+
+function getActivityConfig(activity) {
+  if (activity.type === "security_event") {
+    switch (activity.status) {
+      case "login_success":
+        return {
+          ...activityConfig.success,
+          icon: ShieldCheck,
+          label: "Login Success",
+        };
+
+      case "login_failed":
+        return {
+          ...activityConfig.warning,
+          label: "Login Failed",
+        };
+
+      case "account_locked":
+        return {
+          ...activityConfig.critical,
+          icon: LockKeyhole,
+          label: "Account Locked",
+        };
+
+      case "suspicious_login":
+        return {
+          ...activityConfig.critical,
+          label: "Suspicious Login",
+        };
+
+      default:
+        return {
+          ...activityConfig.info,
+          label: activity.severity || "Security Event",
+        };
+    }
+  }
+
+  if (activity.status === "completed") {
+    return activity.findings > 0
+      ? { ...activityConfig.warning, label: "Findings Detected" }
+      : { ...activityConfig.success, label: "Clean Scan" };
+  }
+
+  return {
+    ...activityConfig.critical,
+    label: "Scan Failed",
+  };
+}
+
+function RecentActivity({ activities = [] }) {
   return (
     <div className="rounded-2xl border border-slate-800 bg-[#111c2e] p-5">
-      {/* Header */}
-      <div className="mb-6 flex items-center justify-between">
-        <div>
-          <h2 className="text-lg font-semibold text-white">
-            Recent Activity
-          </h2>
-          <p className="mt-1 text-sm text-slate-400">
-            Latest security events
-          </p>
+      <div className="mb-6">
+        <h2 className="text-lg font-semibold text-white">
+          Recent Activity
+        </h2>
+
+        <p className="mt-1 text-sm text-slate-400">
+          Latest security scans and account security events
+        </p>
+      </div>
+
+      {activities.length === 0 ? (
+        <div className="py-12 text-center text-sm text-slate-500">
+          No recent activity. Run your first security scan to get started.
         </div>
+      ) : (
+        <div className="space-y-5">
+          {activities.map((activity) => {
+            const config = getActivityConfig(activity);
+            const Icon = config.icon;
 
-        <button className="flex items-center gap-1 text-sm text-cyan-400 hover:text-cyan-300">
-          View All
-          <ArrowUpRight size={16} />
-        </button>
-      </div>
-
-      {/* Activity List */}
-      <div className="space-y-5">
-        {activities.map((activity) => {
-          const config = activityConfig[activity.type];
-          const Icon = config.icon;
-
-          return (
-            <div
-              key={activity.id}
-              className="flex gap-4 border-b border-slate-800 pb-5 last:border-0 last:pb-0"
-            >
+            return (
               <div
-                className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${config.background}`}
+                key={`${activity.type || "activity"}-${activity.id}`}
+                className="flex gap-4 border-b border-slate-800 pb-5 last:border-0 last:pb-0"
               >
-                <Icon size={21} className={config.color} />
-              </div>
-
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="text-sm font-medium text-white">
-                    {activity.title}
-                  </h3>
-
-                  <span
-                    className={`rounded-md px-2 py-1 text-xs font-medium ${config.badge}`}
-                  >
-                    {activity.status}
-                  </span>
+                <div
+                  className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${config.background}`}
+                >
+                  <Icon size={21} className={config.color} />
                 </div>
 
-                <p className="mt-1 text-sm text-slate-400">
-                  {activity.description}
-                </p>
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-sm font-medium text-white">
+                      {activity.title}
+                    </h3>
 
-                <div className="mt-2 flex items-center gap-1 text-xs text-slate-500">
-                  <Clock size={13} />
-                  {activity.time}
+                    <span
+                      className={`rounded-md px-2 py-1 text-xs font-medium ${config.badge}`}
+                    >
+                      {config.label}
+                    </span>
+                  </div>
+
+                  <p className="mt-1 break-all text-sm text-slate-400">
+                    {activity.description}
+                  </p>
+
+                  {activity.deviceInfo && (
+                    <p className="mt-1 text-xs text-slate-500">
+                      Device: {activity.deviceInfo}
+                    </p>
+                  )}
+
+                  <div className="mt-2 flex items-center gap-1 text-xs text-slate-500">
+                    <Clock size={13} />
+                    {getRelativeTime(activity.scannedAt)}
+                  </div>
                 </div>
               </div>
-            </div>
-          );
-        })}
-      </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

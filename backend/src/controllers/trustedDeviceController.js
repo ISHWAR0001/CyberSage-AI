@@ -5,6 +5,7 @@ const sendEmail = require("../services/emailService");
 const User = require("../models/User");
 const RefreshToken = require("../models/RefreshToken");
 const { deviceApprovalEmail } = require("../services/emailTemplates");
+const SecurityEvent = require("../models/SecurityEvent");
 const {
   generateAccessToken,
   generateRefreshToken,
@@ -28,6 +29,33 @@ const getRequestDeviceInfo = (req) => {
     deviceInfo: `${browser} on ${os}`,
     ipAddress: req.headers["x-forwarded-for"] || req.socket.remoteAddress || "",
   };
+};
+
+const logSecurityEvent = async ({
+  userId,
+  eventType,
+  severity,
+  title,
+  description,
+  deviceInfo,
+  ipAddress,
+  metadata = {},
+}) => {
+  try {
+    await SecurityEvent.create({
+      user: userId,
+      eventType,
+      severity,
+      title,
+      description,
+      deviceInfo: deviceInfo || "Unknown Device",
+      ipAddress: ipAddress || "",
+      metadata,
+      occurredAt: new Date(),
+    });
+  } catch (error) {
+    console.error("Security event logging failed:", error.message);
+  }
 };
 
 // Create a new login approval request.
@@ -365,6 +393,23 @@ exports.completeApprovedLogin = async (req, res, next) => {
         sameSite: process.env.NODE_ENV === "production" ? "none" : "lax",
       });
     }
+
+    // Record successful login after email approval
+    await logSecurityEvent({
+      userId: user._id,
+      eventType: "login_success",
+      severity: "Info",
+      title: "Successful Login",
+      description:
+        "A new device login was successfully completed after email approval.",
+      deviceInfo: approval.deviceInfo,
+      ipAddress: approval.ipAddress,
+      metadata: {
+        loginMethod: approval.loginMethod || "password",
+        deviceApproval: true,
+        rememberDevice: approval.rememberDevice === true,
+      },
+    });
 
     const userResponse = user.toObject();
 

@@ -1,4 +1,5 @@
 const User = require("../models/User");
+const SecurityEvent = require("../models/SecurityEvent");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const RefreshToken = require("../models/RefreshToken");
@@ -80,6 +81,34 @@ const getDeviceDetails = (req) => {
       req.socket.remoteAddress ||
       "",
   };
+};
+
+const logSecurityEvent = async ({
+  userId,
+  eventType,
+  severity,
+  title,
+  description,
+  req,
+  metadata = {},
+}) => {
+  try {
+    const { deviceInfo, ipAddress } = getDeviceDetails(req);
+
+    await SecurityEvent.create({
+      user: userId,
+      eventType,
+      severity,
+      title,
+      description,
+      deviceInfo,
+      ipAddress,
+      metadata,
+      occurredAt: new Date(),
+    });
+  } catch (error) {
+    console.error("Security event logging failed:", error.message);
+  }
 };
 
 const hashDeviceToken = (token) =>
@@ -372,8 +401,37 @@ exports.login = async (req, res, next) => {
     if (!isMatch) {
       user.failedLoginAttempts += 1;
 
+      // Record every failed login attempt
+      await logSecurityEvent({
+        userId: user._id,
+        eventType: "login_failed",
+        severity: "Medium",
+        title: "Failed Login Attempt",
+        description: `A failed password login attempt was detected. Attempt ${user.failedLoginAttempts} of 5.`,
+        req,
+        metadata: {
+          failedAttempts: user.failedLoginAttempts,
+          loginMethod: "password",
+        },
+      });
+
       if (user.failedLoginAttempts >= 5) {
         user.lockUntil = Date.now() + 15 * 60 * 1000;
+
+        // Record account lock separately
+        await logSecurityEvent({
+          userId: user._id,
+          eventType: "account_locked",
+          severity: "High",
+          title: "Account Temporarily Locked",
+          description:
+            "The account was locked for 15 minutes after five failed login attempts.",
+          req,
+          metadata: {
+            failedAttempts: user.failedLoginAttempts,
+            lockDurationMinutes: 15,
+          },
+        });
 
         await user.save();
 
@@ -381,11 +439,11 @@ exports.login = async (req, res, next) => {
           email: user.email,
           subject: "CyberSage AI Security Alert",
           html: `
-            <h2>Account Locked</h2>
-            <p>Your account has been temporarily locked because of multiple failed login attempts.</p>
-            <p>Lock Duration: 15 Minutes</p>
-            <p>If this wasn't you, please reset your password immediately.</p>
-          `,
+        <h2>Account Locked</h2>
+        <p>Your account has been temporarily locked because of multiple failed login attempts.</p>
+        <p>Lock Duration: 15 Minutes</p>
+        <p>If this wasn't you, please reset your password immediately.</p>
+      `,
         });
 
         return res.status(403).json({
@@ -474,6 +532,19 @@ exports.login = async (req, res, next) => {
       false,
     );
 
+    await logSecurityEvent({
+      userId: user._id,
+      eventType: "login_success",
+      severity: "Info",
+      title: "Successful Login",
+      description:
+        "A successful password login was completed on a trusted device.",
+      req,
+      metadata: {
+        loginMethod: "password",
+        trustedDevice: true,
+      },
+    });
     return res.status(200).json(sessionResponse);
   } catch (error) {
     next(error);
@@ -1048,6 +1119,19 @@ exports.googleLogin = async (req, res, next) => {
       false,
     );
 
+    await logSecurityEvent({
+      userId: user._id,
+      eventType: "login_success",
+      severity: "Info",
+      title: "Successful Login",
+      description:
+        "A successful Google login was completed on a trusted device.",
+      req,
+      metadata: {
+        loginMethod: "google",
+        trustedDevice: true,
+      },
+    });
     return res.status(200).json(sessionResponse);
   } catch (error) {
     next(error);
@@ -1635,6 +1719,20 @@ exports.verifyTwoFactorLogin = async (req, res, next) => {
       false,
     );
 
+    await logSecurityEvent({
+      userId: user._id,
+      eventType: "login_success",
+      severity: "Info",
+      title: "Successful Login",
+      description:
+        "A successful login was completed after two-factor authentication.",
+      req,
+      metadata: {
+        loginMethod,
+        twoFactorVerified: true,
+        trustedDevice: true,
+      },
+    });
     return res.status(200).json(sessionResponse);
   } catch (error) {
     next(error);
